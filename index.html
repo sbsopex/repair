@@ -49,7 +49,10 @@ function downloadDailyBoard(){
   if(!window.XLSX)throw Error('Excel library unavailable. Refresh and try again.');
   if(!dailyExport)throw Error('Daily board not ready.');
   const d=dailyExport, book=XLSX.utils.book_new();
-  for(const [name,data] of [['Daily Board',d.exportRows],['Grade Upgrade',d.upgradeRows],['Summary',d.summary]]){
+  // Keep the operational board and its summary together on one worksheet.
+  const landingRows=d.summary.slice(7,20);
+  const dailyRows=[...d.exportRows,[],['LANDING ESTIMATE'],['Parameter','Value'],...landingRows,[],['REPORT SETTINGS'],...d.summary.slice(1,7),[],['DM & MANPOWER SUMMARY'],...d.summary.slice(21)];
+  for(const [name,data] of [['Daily Board',dailyRows],['Grade Upgrade',d.upgradeRows]]){
    const ws=XLSX.utils.aoa_to_sheet(data);
    ws['!cols']=Array.from({length:Math.max(...data.map(r=>r.length))},(_,i)=>({wch:Math.min(55,Math.max(12,...data.map(r=>String(r[i]??'').length+2)))}));
    for(const key of Object.keys(ws)){if(key.startsWith('!'))continue;const c=ws[key];if(c.t==='n'&&!Number.isInteger(c.v))c.z='0.00';}
