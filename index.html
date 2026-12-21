@@ -50,10 +50,11 @@ function dailyBoardHtml(){
 }
 function shareDailyWhatsApp(){
  if(!dailyExport)return toast('Daily board not ready','error');
- const d=dailyExport,clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date()).replace(':','.'),plan=D.vendorPlan||{};
- const vendors=[...new Set(['ISA','MCM','MKS','APP','PACIFIC','STS','LM','MDM',...Object.keys(plan),...d.attendance.map(x=>String(x.vendor||'UNKNOWN').toUpperCase())])];
- const lines=vendors.map(v=>{let actual=activeGroupCount(d.attendance,v);let target=plan[v],note=Number.isInteger(target)?actual===target?' (lengkap)':actual<target?' (-'+(target-actual)+' Grup)':' (+'+(actual-target)+' Grup)':' (target belum diatur)';return v+' : '+actual+' Grup'+note;});
- const msg=['*Update total hamparan dan CR per-jam '+clock+'.*','*Terima kasih*','Tanggal report : '+d.selected,'Customer : '+d.customer,'Total Hamparan pagi : '+d.initial+' Box','Total Hamparan : '+d.ham+' Box','Total CR : '+d.cr+' Box','Personil Vendor :',...lines].join('\n');
+ const d=dailyExport,clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date()).replace(':','.'),plan=targets186(d);
+ const vendors=Object.keys(plan).sort();
+ const lines=vendors.map(v=>{const actual=activeGroupCount(d.attendance,v),target=plan[v];return v+' : '+actual+' / '+target+' grup'+(actual===target?' (lengkap)':' (-'+(target-actual)+' grup)')});
+ lines.push('Total : '+activeGroupCount(d.attendance)+' / '+Object.values(plan).reduce((a,b)=>a+b,0)+' grup');
+ const msg=['*Update total hamparan dan CR per-jam '+clock+'.*','*Terima kasih*','Tanggal report : '+d.selected,'Customer : '+d.customer,'Total Hamparan pagi : '+d.initial+' Box','Total Hamparan : '+d.ham+' Box','Total CR : '+d.cr+' Box','Grup hadir / target per vendor',...lines].join('\n');
  window.open('https://wa.me/?text='+encodeURIComponent(msg),'_blank','noopener,noreferrer');
 }
 function downloadDailyBoard(){
@@ -145,7 +146,7 @@ let syncFrom=today().slice(0,7)+'-01',syncTo=today();
 function crSyncPanel(){if(D.user.role!=='admin')return '';const st=D.crSync||{};let msg=st.state==='success'?`Last sync ${st.at} · ${st.month} · ${st.selected} CR · ${st.mh} MH · ${st.unmatched} unmatched grade`:st.state==='error'?`Last sync failed ${st.at||''}: ${st.message||''}`:'No sync recorded yet.';return panel('Operational SBS — Complete Repair Sync',`<p class="muted">Jakarta / Repair Shop. Import by completion date. Existing CR records are retained and matched by source ID or legacy event. Unmatched grades remain visible.</p><div class="toolbar"><div><label>From</label><input type="date" id="crFrom" value="${esc(syncFrom)}"></div><div><label>To</label><input type="date" id="crTo" value="${esc(syncTo)}"></div><button onclick="syncCRRange()">Sync Complete Repair</button><button class="secondary" onclick="auditCRRange(false)">Audit CR</button><button class="secondary" onclick="auditCRRange(true)">Reconcile CR</button></div><p class="muted">Audit compares source vs saved rows. Reconcile replaces only selected dates after confirmation, with backup.</p><p class="${st.state==='error'?'error':'muted'}">${esc(msg)}</p><p class="muted">Automatic sync can be enabled by an Apps Script administrator using installCRSync (approximately every 2 minutes (minimum 120 seconds between attempts)).</p>`);}
 async function syncCRRange(){syncFrom=$('crFrom').value;syncTo=$('crTo').value;await run(async()=>{if(!syncFrom||!syncTo||syncFrom>syncTo||syncTo>today())throw Error('Choose a valid date range, ending no later than today.');let months=[];for(let m=syncFrom.slice(0,7);m<=syncTo.slice(0,7);){months.push(m);let d=new Date(m+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+1);m=d.toISOString().slice(0,7);if(months.length>12)throw Error('Maximum 12 months per sync.');}let totals={selected:0,inserted:0,updated:0,unmatched:0,mh:0},done=0;try{for(const month of months){let v=await api('syncCR',{month,from:syncFrom.startsWith(month)?syncFrom:undefined,to:syncTo.startsWith(month)?syncTo:undefined},'Syncing CR '+month+' ('+(done+1)+'/'+months.length+')...');for(const k of Object.keys(totals))totals[k]+=Number(v[k]||0);done++;}await refresh();toast(`Sync complete: ${totals.selected} CR · ${fmt(totals.mh)} MH · ${totals.inserted} new · ${totals.updated} updated · ${totals.unmatched} unmatched`,'success',10000);}catch(e){await refresh();throw Error('Sync stopped after '+done+'/'+months.length+' months. '+e.message);}});}
 async function auditCRRange(apply){await run(async()=>{const from=$('crFrom').value,to=$('crTo').value,month=from.slice(0,7);if(!from||!to||from>to||to.slice(0,7)!==month)throw Error('Select a valid range within one month.');const a=await api('auditCR',{month,from,to},'Checking CR source and spreadsheet...');const message=a.byDay.map(x=>x.date+': stored '+x.existing+' / source '+x.source).join('\n')+'\nTotal stored '+a.existing+' / source '+a.source; if(!apply){alert(message);return;}if(!confirm(message+'\n\nReplace selected dates with Operational SBS records? A backup is created.'))return;const r=await api('reconcileCR',{month,from,to},'Reconciling CR and creating backup...');await refresh();toast('Reconciled '+r.source+' CR; backup '+r.backup,'success',10000);});}
-function repairView(){$('content').innerHTML=vendorInput185()+crSyncPanel()+stockSyncPanel()+dates()+panel('Complete repair',`<input placeholder="Search" oninput="filterTable(this.value)">`+table(['Date','Container','Size','Grade','Owner','Group','Vendor','MH','Source','Grade match'],range(D.repair).map(r=>cell([r.date,r.container,r.size,r.grade,r.owner,r.group,r.vendor,fmt(r.hour),r.operationalId?'Operational SBS':r.gradeMatch==='Vendor input'?'Vendor':'Excel / legacy',r.gradeMatch||'—']))))}
+function repairView(){if(isVendor185())return vendorView186();$('content').innerHTML=crSyncPanel()+stockSyncPanel()+dates()+panel('Complete repair',`<input placeholder="Search" oninput="filterTable(this.value)">`+table(['Date','Container','Size','Grade','Owner','Group','Vendor','MH','Source','Grade match'],range(D.repair).map(r=>cell([r.date,r.container,r.size,r.grade,r.owner,r.group,r.vendor,fmt(r.hour),r.operationalId?'Operational SBS':r.gradeMatch==='Vendor input'?'Vendor':'Excel / legacy',r.gradeMatch||'—']))))}
 function groupsView(){let r=range(D.repair),a=range(D.attendance);let summary=k=>Object.entries(group(r,k)).map(([n,v])=>cell([n,v.length,fmt(sum(v,'hour'))]));$('content').innerHTML=dates()+panel('Production by vendor',table(['Vendor','Box','Hours'],summary('vendor')))+panel('Production by repair group',table(['Group','Box','Hours'],summary('group')))+panel('Attendance by vendor',table(['Vendor','Active groups (Mon–Sat)','H attendance'],Object.entries(group(a,'vendor')).map(([n,v])=>cell([n,activeGroupCount(v.filter(x=>dow(x.date)!==0)),effectiveAttendance(v).filter(x=>x.trade==='H'&&attendancePresent(x)).length]))))}
 function usersView(){$('content').innerHTML=panel('Create account',`<form id="userForm"><div class="toolbar"><input name="username" placeholder="Username" required><input name="name" placeholder="Full name" required><input name="password" type="password" placeholder="Password (6+ chars)" minlength="6" required><select name="role">${['viewer','repairman','vendorAdmin','admin'].map(x=>opt(x,x==='vendorAdmin'?'Admin Vendor':x)).join('')}</select><select name="vendor">${opt("","Pilih vendor")}${vendorsV18().map(v=>opt(v)).join("")}</select><input name="repairGroup" placeholder="Repair Group (W), e.g. ISA-OTTO"><select name="trade">${opt('','Not applicable')}${opt('W')}${opt('H')}</select></div><p>Allowed views</p><div class="toolbar">${Object.keys(navs).filter(x=>!['users','upload'].includes(x)).map(x=>`<label><input type="checkbox" name="views" value="${x}"> ${navs[x]}</label>`).join('')}</div><button>Create user</button></form>`)+panel('Accounts',table(['Username','Name','Role','Vendor','Trade','Views','Active','Action'],D.users.map((r,i)=>[...cell([r.username,r.name,r.role,r.vendor,r.trade,r.views,r.active]),`<button class="secondary" onclick="editUser(${i})">Edit</button>`])));$('userForm').onsubmit=e=>{e.preventDefault();run(async()=>{let f=new FormData(e.target),a=Object.fromEntries(f);a.views=f.getAll('views').join(',');await api('addUser',a);await refresh()})}}function editUser(i){let r=D.users[i];$('content').innerHTML=panel('Edit '+esc(r.username),`<form id="editUserForm"><label>Views (comma-separated)</label><input name="views" value="${esc(r.views)}"><label>Repair Group (W) – exact report code</label><input name="repairGroup" value="${esc(r.repairGroup||'')}"><label>Active</label><select name="active">${['yes','no'].map(x=>`<option ${x===r.active?'selected':''}>${x}</option>`).join('')}</select><label>New password (optional)</label><input type="password" name="password" minlength="6"><p><button>Save</button> <button type="button" class="secondary" onclick="render()">Cancel</button></p></form>`);$('editUserForm').onsubmit=e=>{e.preventDefault();run(async()=>{await api('editUser',{id:r.id,...Object.fromEntries(new FormData(e.target))});await refresh()})}}
 
@@ -252,7 +253,7 @@ const histHead=['Tanggal','Nama','Vendor','Role','Group','Status','IN WIB','OUT 
 function history185(){return range(D.attendance).filter(r=>r.status||r.inTime||r.outTime).map(r=>[r.date,r.name,r.vendor,r.trade,attendanceGroupCode(r)||r.group,r.status||(r.inTime?'H':''),clock185(r.inTime),clock185(r.outTime),r.remark]).reverse().filter(r=>matches185('history',r))}
 function matches185(k,r){return filters185[k].every((q,i)=>!q||rosterNorm(r[i]).includes(rosterNorm(q)))}
 function grid185(k,heads){return `<div class="scroll"><table class="at185"><thead><tr>${heads.map((h,i)=>`<th>${h}<br>${h==='Aksi'?'':`<input type="search" aria-label="Cari ${h}" placeholder="Cari" value="${esc(filters185[k][i])}" oninput="filters185['${k}'][${i}]=this.value;rows185('${k}')">`}</th>`).join('')}</tr></thead><tbody id="${k}185"></tbody></table></div>`}
-function attendanceView(){
+function attendanceView(){if(isVendor185())vendorHour186='';
  const manage=D.user.role==='admin'||isVendor185();
  $('content').innerHTML=(manage?'<div id="rosterV18"></div>':'')+dates()+panel('Attendance history',`<div class="toolbar"><button onclick="export185()">Download Excel</button><span class="muted">Jam WIB · Data lama tanpa waktu tetap kosong</span></div>`+grid185('history',histHead));
  if(manage)drawRosterV18();rows185('history')
@@ -260,7 +261,7 @@ function attendanceView(){
 function drawRosterV18(){
  const admin=D.user.role==='admin';
  $('rosterV18').innerHTML=(admin?panel('Master manpower',`<div class="toolbar"><input id="newVendor18" placeholder="Vendor baru"><button onclick="addVendorV18()">Add vendor</button><select id="workerVendor18">${vendorsV18().map(x=>opt(x)).join('')}</select><input id="workerName18" placeholder="Nama pekerja"><select id="workerTrade18">${opt('W','Welder')}${opt('H','Helper')}</select><button onclick="addWorkerV18()">Tambah / ubah peran</button><button class="secondary" onclick="seedRosterV184()">Import roster</button></div>`):'')+
- panel('Daily attendance',`<div class="toolbar"><input type="date" value="${esc(rosterDate)}" max="${today()}" onchange="if(this.value){rosterDate=this.value;rows185('daily')}"><span class="muted">W = Welder · H = Helper · Pilih Hadir untuk mencatat IN hari ini.</span></div>`+grid185('daily',['Vendor','Nama','Role','Group','Attendance','IN WIB','OUT WIB','Remarks',...(admin?['Aksi']:[])])+'<p id="rosterTotals"></p>');
+ panel('Daily attendance',`<div class="toolbar"><input type="date" value="${esc(rosterDate)}" max="${today()}" onchange="if(this.value){rosterDate=this.value;rows185('daily');chart186()}"><span class="muted">W = Welder · H = Helper · Pilih Hadir untuk mencatat IN hari ini.</span></div>`+grid185('daily',['Vendor','Nama','Role','Group','Attendance','IN WIB','OUT WIB','Remarks',...(admin?['Aksi']:[])])+'<p id="rosterTotals"></p>')+'<div id="hour186"></div>';chart186();
  rows185('daily');state185()
 }
 function daily185(){
@@ -294,15 +295,63 @@ async function flush185(){
  if(token!==session)return;
  for(const r of res.records){let i=D.attendance.findIndex(a=>a.id===r.id);if(i<0)D.attendance.push(r);else D.attendance[i]=r}
  for(const [key,x] of batch)if(pending185.get(key)===x){pending185.delete(key);rosterDraft.delete(key)}
- if(page==='attendance'){rows185('history');const focus=document.activeElement;if(focus?.closest('#daily185')){focus.addEventListener('blur',()=>setTimeout(()=>{if(page==='attendance'&&!document.activeElement?.closest('#daily185'))rows185('daily')},100),{once:true});for(const tr of $('daily185').rows){let id=tr.querySelector('[data-id]')?.dataset.id,r=res.records.find(x=>x.date===rosterDate&&x.userId===id);if(r&&!pending185.has(rosterDate+'|'+id)){tr.cells[5].textContent=clock185(r.inTime);if(r.outTime)tr.cells[6].textContent=clock185(r.outTime)}}}else rows185('daily')}
+ if(page==='attendance'){chart186();rows185('history');const focus=document.activeElement;if(focus?.closest('#daily185')){focus.addEventListener('blur',()=>setTimeout(()=>{if(page==='attendance'&&!document.activeElement?.closest('#daily185'))rows185('daily')},100),{once:true});for(const tr of $('daily185').rows){let id=tr.querySelector('[data-id]')?.dataset.id,r=res.records.find(x=>x.date===rosterDate&&x.userId===id);if(r&&!pending185.has(rosterDate+'|'+id)){tr.cells[5].textContent=clock185(r.inTime);if(r.outTime)tr.cells[6].textContent=clock185(r.outTime)}}}else rows185('daily')}
  }catch(e){paused185=true;fail185='Belum tersimpan · '+e.message+' '}
  finally{saving185=false;state185();if(!paused185&&pending185.size)setTimeout(flush185,200)}
 }
 window.addEventListener('beforeunload',e=>{if(pending185.size){e.preventDefault();e.returnValue=''}});
 async function archive185(b){if(pending185.size)return toast('Tunggu autosave selesai');let p=D.manpower.find(x=>x.id===b.dataset.id);if(p&&confirm('Hapus '+p.name+' dari daftar aktif '+p.vendor+'? Riwayat tetap tersimpan.'))await run(async()=>{await api('archiveWorker',{id:p.id});await refresh()})}
-function export185(){run(async()=>{if(pending185.size)throw Error('Tunggu autosave selesai');let wb=XLSX.utils.book_new();const add=(name,rows)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),name);add('Attendance history',[histHead,...history185()]);if($('daily185'))add('Daily attendance',[['Tanggal','Vendor','Nama','Role','Group','Attendance','IN WIB','OUT WIB','Remarks'],...daily185().map(x=>[rosterDate,...x.v])]);XLSX.writeFile(wb,'Attendance_'+start+'_'+end+'.xlsx')})}
-function vendorInput185(){if(!isVendor185())return '';const h=D.ham.filter(x=>x.inDate&&!hamBlocked(x)&&x.date<=today()&&!D.repair.some(r=>r.container===x.container&&r.inDate===x.inDate&&r.date>=x.date));return panel('Input CR hari ini',`<form class="toolbar" onsubmit="event.preventDefault();submit185()"><select required id="vbox">${opt('','Pilih hamparan')}${h.map(x=>opt(x.id,[x.container,x.repairGroup,x.date].join(' · '))).join('')}</select><input id="vmh" type="number" required min="0" step="any" placeholder="Total MH aktual"><button>Simpan CR</button></form>`)}
-function submit185(){run(async()=>{await api('vendorCR',{id:$('vbox').value,hour:$('vmh').value});await refresh()})}
+function export185(){run(async()=>{if(pending185.size)throw Error('Tunggu autosave selesai');let wb=XLSX.utils.book_new();const add=(name,rows)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),name);add('Attendance history',[histHead,...history185()]);if($('hour186')){let h=hourly186();add('Per jam',[[rosterDate,vendorHour186||D.user.vendor||'Semua vendor','Grup hadir',h.total],['WIB','IN','OUT','Akumulasi grup'],...h.bins])}if($('daily185'))add('Daily attendance',[['Tanggal','Vendor','Nama','Role','Group','Attendance','IN WIB','OUT WIB','Remarks'],...daily185().map(x=>[rosterDate,...x.v])]);XLSX.writeFile(wb,'Attendance_'+start+'_'+end+'.xlsx')})}
+function targets186(d){
+ const records=new Map(d.attendance.filter(rosterManual).map(x=>[x.userId,x])),sets=new Map();
+ for(const p of D.manpower||[]){
+ const r=records.get(p.id),v=rosterNorm(p.vendor);
+ if(!v||(!r&&p.archivedAt&&String(p.archivedAt).slice(0,10)<=d.selected))continue;
+ if(!sets.has(v))sets.set(v,new Set());
+ if((r?.trade||p.trade)==='W')sets.get(v).add(rosterNorm(r?.group||p.defaultGroup)||rosterCode(v,p.name))
+ }
+ for(const g of activeAttendanceGroups(d.attendance)){if(!sets.has(g.vendor))sets.set(g.vendor,new Set());sets.get(g.vendor).add(g.group)}
+ return Object.fromEntries([...sets].map(([v,z])=>[v,z.size]))
+}
+const group186=r=>rosterNorm(r.group)||'Unassigned';
+function summary186(rows,key){
+ let m=new Map();for(const r of rows){let k=key(r);if(!m.has(k))m.set(k,[]);m.get(k).push(r)}
+ return [...m].sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).map(([k,z])=>[k,z.length,fmt(sum(z,'hour')),fmt(sum(z,'hour')/z.length)])
+}
+function vendorView186(){
+ const names=[...new Set(range(D.repair).map(group186))].sort();
+ $('content').innerHTML=dates()+`<div class="toolbar"><strong>${esc(D.user.vendor)} · Dashboard CR</strong><select id="grp186" onchange="vendorRows186()">${opt('','Semua grup')}${names.map(n=>opt(n)).join('')}</select><input id="query186" type="search" placeholder="Cari nomor kontainer" oninput="vendorRows186()"></div><div id="report186"></div>`;
+ vendorRows186()
+}
+function vendorRows186(){
+ let g=$('grp186').value,q=rosterNorm($('query186').value).replace(/\s/g,''),r=range(D.repair).filter(x=>(!g||group186(x)===g)&&areaContainer(x).includes(q)).sort((a,b)=>areaCRTime(b).localeCompare(areaCRTime(a))),mh=sum(r,'hour');
+ let groups=summary186(r,group186),sizes=summary186(r,x=>sizeKey(x.size)+' / '+gradeKey(x)),cols=['CR (Box)','Total MH','Avg MH/Box'];
+ $('report186').innerHTML=`<div class="cards">${kpi('CR (Box)',fmt(r.length),esc(start)+' – '+esc(end))}${kpi('Total MH',fmt(mh),'M/H + Add M/H')}${kpi('Avg MH/Box',r.length?fmt(mh/r.length):'—',groups.length+' grup')}</div>`+
+ panel('Hasil CR per grup',table(['Group',...cols],groups.map(([n,...v])=>[`<button class="secondary" data-name="${esc(n)}" onclick="$('grp186').value=this.dataset.name;vendorRows186()">${esc(n)}</button>`,...cell(v)])))+
+ panel('Size type / Grade',table(['Size type / Grade',...cols],sizes.map(cell)))+
+ panel('Detail kontainer',table(['Tanggal CR','No. kontainer','Group','Size type','Grade','Owner','MH'],r.map(x=>cell([areaCRTime(x),x.container,group186(x),sizeKey(x.size),gradeKey(x),x.owner,fmt(x.hour)]))))
+}
+let vendorHour186='';
+function hourly186(){
+ const rows=effectiveAttendance(D.attendance.filter(x=>x.date===rosterDate&&(!vendorHour186||rosterNorm(x.vendor)===vendorHour186)));
+ let bins=Array.from({length:24},(_,i)=>[String(i).padStart(2,'0')+':00',0,0,0]),seen=new Map(),missing=0;
+ for(const r of rows){
+ if(!attendancePresent(r))continue;
+ const time=t=>{let m=String(t||'').match(/(?:^|[ T])([01]\d|2[0-3]):[0-5]\d/);return m?Number(m[1]):null};
+ let i=time(r.inTime),o=time(r.outTime);
+ if(i!==null)bins[i][1]++;else missing++;
+ if(o!==null)bins[o][2]++;
+ if(r.trade==='W'&&i!==null){const key=rosterNorm(r.vendor)+'|'+(attendanceGroupCode(r)||r.group||r.userId);seen.set(key,Math.min(seen.get(key)??24,i))}
+ }
+ for(const b of bins)b[3]=[...seen.values()].filter(i=>i<=Number(b[0].slice(0,2))).length;
+ return {bins,missing,total:activeGroupCount(rows)}
+}
+function chart186(){
+ const el=$('hour186');if(!el)return;
+ const {bins,missing,total}=hourly186(),max=Math.max(1,...bins.flatMap(b=>b.slice(1,3)));
+ const vendors=[...new Set([...(D.manpower||[]),...D.attendance].map(x=>rosterNorm(x.vendor)).filter(Boolean))].sort();
+ el.innerHTML=panel('Kehadiran per jam · '+esc(rosterDate),`<div class="toolbar">${D.user.role==='admin'?`<select onchange="vendorHour186=this.value;chart186()">${opt('','Semua vendor')}${vendors.map(v=>`<option ${v===vendorHour186?'selected':''}>${esc(v)}</option>`).join('')}</select>`:''}<strong style="color:#05755c">Masuk ${sum(bins,1)} orang</strong><strong style="color:#b55017">Pulang ${sum(bins,2)} orang</strong><strong>${total} grup hadir</strong></div><div class="scroll"><div style="display:flex;min-width:1050px;gap:3px">${bins.map(([t,i,o,g])=>`<div style="flex:1;text-align:center"><div style="height:165px;display:flex;align-items:end;justify-content:center;gap:2px;border-bottom:1px solid #ccd4dd">${[i,o].map((n,j)=>`<div style="width:45%;font-size:12px;color:${j?'#b55017':'#05755c'}">${n||''}<div style="height:${135*n/max}px;background:${j?'#dc762e':'#09866d'};border-radius:3px 3px 0 0"></div></div>`).join('')}</div><small>${t}</small><div style="background:#eef3ff;padding:5px 0;margin-top:6px">${g}</div></div>`).join('')}</div></div><p class="muted">WIB · Baris biru menunjukkan akumulasi grup sejak welder pertama masuk. ${missing?missing+' orang hadir tanpa jam IN hanya masuk rekap harian.':''}</p>`)
+}
 function vendorsV18(){return [...new Set(['SBS','ISA','MCM','MKS',...(D.vendors||[]).map(x=>x.name),...D.users.map(x=>x.vendor),...(D.manpower||[]).map(x=>x.vendor)].filter(Boolean).map(rosterNorm))].sort();}
 function rosterGroupOptions(p,current){let options=(D.manpower||[]).filter(w=>!w.archivedAt&&rosterNorm(w.vendor)===rosterNorm(p.vendor)&&w.trade==='W').map(w=>[rosterCode(w.vendor,w.name),w.name]);if(current&&!options.some(x=>x[0]===current))options.push([current,current+' (historical)']);return [['','Unassigned'],...options.sort((a,b)=>a[1].localeCompare(b[1]))].map(([v,t])=>`<option value="${esc(v)}" ${v===current?'selected':''}>${esc(t)}</option>`).join('')}
 function rosterRecords(){return new Map(D.attendance.filter(x=>x.date===rosterDate&&rosterManual(x)).map(x=>[x.userId,x]))}
