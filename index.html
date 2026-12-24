@@ -33,7 +33,7 @@ let dailyExport=null;
 let dashboardRefreshGeneration=0,dashboardPolling=false,dashboardLoadedAt=null,dashboardPollError='';
 function dashboardSyncText(){const st=D.crSync||{},d=dailyDate||today(),all=(D.repair||[]).filter(r=>r.date===d).length,filtered=(D.repair||[]).filter(r=>r.date===d&&customerMatch(r)).length;return 'CR '+d+': '+filtered+' box (all owners: '+all+') | Data loaded: '+(dashboardLoadedAt?dashboardLoadedAt.toLocaleTimeString('en-GB',{timeZone:'Asia/Jakarta'}):'—')+' WIB | '+(dashboardPollError?'Refresh failed: '+dashboardPollError:st.state==='success'?'Last CR sync: '+st.at+' · '+st.selected+' records in sync range':st.state==='error'?'CR sync failed: '+(st.message||'Unknown error'):D.user.role==='admin'?'No CR sync recorded':'Auto-refresh every 60s');}
 function dashboardSyncStatus(){return `<div class="toolbar"><button class="secondary" onclick="refresh()">Refresh CR data</button><span id="dashboardSyncInfo" class="muted" role="status">${esc(dashboardSyncText())}</span></div>`;}
-async function pollDashboard(){if(pending185.size||dashboardPolling||!token||!['dashboard','areas'].includes(page)||document.hidden||loadingCount||$('app').classList.contains('hidden'))return;const editing=()=>document.activeElement&&document.activeElement.closest('#content input,#content select,#content textarea');if(editing())return;dashboardPolling=true;const generation=dashboardRefreshGeneration,session=token,activePage=page;let el=$(page==='areas'?'areaSyncInfo':'dashboardSyncInfo');if(el)el.textContent='Refreshing dashboard data…';try{let next=await api('data',{},'');if(token!==session||generation!==dashboardRefreshGeneration||page!==activePage||loadingCount||editing())return;for(const k of ['ham','repair','attendance'])next[k]=(next[k]||[]).map(r=>({...r,date:String(r.date||'').slice(0,10)}));const changed=JSON.stringify(next)!==JSON.stringify(D);dashboardLoadedAt=new Date();dashboardPollError='';D=next;if(changed){const expanded=[...document.querySelectorAll('#content button[aria-expanded="true"]')].map(x=>x.textContent.slice(2));let scroll=window.scrollY;render();for(const b of document.querySelectorAll('#content button[aria-expanded="false"]'))if(expanded.includes(b.textContent.slice(2)))b.click();window.scrollTo(0,scroll);}}catch(e){if(token===session&&generation===dashboardRefreshGeneration)dashboardPollError=e.message;}finally{dashboardPolling=false;let info=$('dashboardSyncInfo');if(info&&token&&page==='dashboard')info.textContent=dashboardSyncText();if(page==='areas'&&$('areaSyncInfo')){const st=D.crSync||{};$('areaSyncInfo').textContent=dashboardPollError?'Refresh failed: '+dashboardPollError:'Loaded '+(dashboardLoadedAt?dashboardLoadedAt.toLocaleTimeString('en-GB',{timeZone:'Asia/Jakarta'}):'—')+' WIB · '+(st.state==='success'?'Last CR sync: '+st.at:st.state==='error'?'CR sync error: '+st.message:'CR sync status unavailable')+' · Auto-refresh 60s';}}}
+async function pollDashboard(){if(pending185.size||dashboardPolling||!token||!['dashboard','areas','performance'].includes(page)||document.hidden||loadingCount||$('app').classList.contains('hidden'))return;const editing=()=>document.activeElement&&document.activeElement.closest('#content input,#content select,#content textarea');if(editing())return;dashboardPolling=true;const generation=dashboardRefreshGeneration,session=token,activePage=page;let el=$(page==='areas'?'areaSyncInfo':page==='performance'?'performanceSync188':'dashboardSyncInfo');if(el)el.textContent='Refreshing dashboard data…';try{let next=await api('data',{},'');if(token!==session||generation!==dashboardRefreshGeneration||page!==activePage||loadingCount||editing())return;for(const k of ['ham','repair','attendance'])next[k]=(next[k]||[]).map(r=>({...r,date:String(r.date||'').slice(0,10)}));const changed=JSON.stringify(next)!==JSON.stringify(D);dashboardLoadedAt=new Date();dashboardPollError='';D=next;if(changed){const expanded=[...document.querySelectorAll('#content button[aria-expanded="true"]')].map(x=>x.textContent.slice(2));let scroll=window.scrollY;render();for(const b of document.querySelectorAll('#content button[aria-expanded="false"]'))if(expanded.includes(b.textContent.slice(2)))b.click();window.scrollTo(0,scroll);}}catch(e){if(token===session&&generation===dashboardRefreshGeneration)dashboardPollError=e.message;}finally{dashboardPolling=false;let info=$('dashboardSyncInfo');if(info&&token&&page==='dashboard')info.textContent=dashboardSyncText();if(page==='performance'&&$('performanceSync188'))$('performanceSync188').textContent=perfSync188();if(page==='areas'&&$('areaSyncInfo')){const st=D.crSync||{};$('areaSyncInfo').textContent=dashboardPollError?'Refresh failed: '+dashboardPollError:'Loaded '+(dashboardLoadedAt?dashboardLoadedAt.toLocaleTimeString('en-GB',{timeZone:'Asia/Jakarta'}):'—')+' WIB · '+(st.state==='success'?'Last CR sync: '+st.at:st.state==='error'?'CR sync error: '+st.message:'CR sync status unavailable')+' · Auto-refresh 60s';}}}
 function dailyBoardHtml(){
  let selected=dailyDate||today(),h=D.ham.filter(r=>r.date===selected&&!hamBlocked(r)&&customerMatch(r)),r=D.repair.filter(r=>r.date===selected&&customerMatch(r)),a=D.attendance.filter(r=>r.date===selected),vendors=[...new Set(['SBS','ISA','MCM','MKS',...r.map(x=>String(x.vendor||'UNKNOWN').toUpperCase()),...a.map(x=>String(x.vendor||'UNKNOWN').toUpperCase())])];
  let sizes=['20GP','20OT','20RF','40GP','40OT','40RH','40HT','40HU','40FR/40SR','45HU'];let keys=new Map();function add(sz,g){keys.set(sz+'|'+g,[sz,g])};sizes.forEach(sz=>{if(nonGrade.has(sz))add(sz,'—');else ['PQC','Q','K'].forEach(g=>add(sz,g))});h.forEach(x=>add(sizeKey(x.size),hamGrade(x)));r.forEach(x=>add(sizeKey(x.size),gradeKey(x)));let vendorKey=x=>String(x.vendor||'UNKNOWN').toUpperCase();let n=v=>`<td class="num">${fmt(v)}</td>`, avg=(m,b)=>b?fmt(m/b):'—';
@@ -368,40 +368,92 @@ function drawRosterTotals(){let root=$('rosterTotals');if(!root)return;let recor
 async function addVendorV18(){await run(async()=>{await api('addVendor',{name:$('newVendor18').value});await refresh();toast('Vendor saved','success')})}
 async function addWorkerV18(){await run(async()=>{await api('addManpower',{name:$('workerName18').value,vendor:$('workerVendor18').value,trade:$('workerTrade18').value});await refresh();toast('Worker saved','success')})}
 async function seedRosterV184(){await run(async()=>{let r=await api('seedAttendanceRoster',{},'Importing vendor roster...');await refresh();toast('Roster: '+r.added+' added, '+r.updated+' updated, '+r.existing+' already complete','success',6500)})}
-// Performance v1.8.7: assigned subgroup (attendance) vs original production group (CR).
+// Performance v1.8.8: explicit ISA aliases and daily attendance relationships.
 let performanceDate187=today(),performanceVendor187='ISA',performanceBox187=7,performanceMH187=14;
 const perfNorm187=x=>rosterNorm(x).replace(/\s*-\s*/g,'-');
+const perfAliases188=new Map([['AGUS P','AGUS PRIYANTO'],['AGUS PRIYANTO','AGUS PRIYANTO'],['JERY','JERRY'],['JERRY','JERRY'],['MASRODIN','MASRUDIN'],['MASRUDIN','MASRUDIN']]);
+function perfName188(v,n){const k=rosterNorm(n);return v==='ISA'?(perfAliases188.get(k)||k):k}
+function perfGroup188(v,g){const k=perfNorm187(g);return k.startsWith(v+'-')?v+'-'+perfName188(v,k.slice(v.length+1)):k}
+function perfGroupLabel188(n){return n.startsWith('ISA-')||(!n.startsWith('CR ')&&!n.startsWith('Tanpa ')&&!n.startsWith('Perlu review'))?'SUBGROUP '+n:n}
 function performanceData187(date,vendor,boxTarget=7,mhTarget=14){
- const v=perfNorm187(vendor),rows=D.repair.filter(x=>x.date===date&&perfNorm187(x.vendor)===v),by=new Map(),people=new Map(),owners=new Map();
+ const v=perfNorm187(vendor),rows=D.repair.filter(x=>x.date===date&&perfNorm187(x.vendor)===v),by=new Map(),people=new Map(),owners=new Map(),mappedCR=new Map();
+ const master=new Map((D.manpower||[]).filter(x=>perfNorm187(x.vendor)===v).map((x,i)=>[x.id,{...x,order:i}]));
+ const account=new Map((D.users||[]).filter(x=>perfNorm187(x.vendor)===v).map(x=>[x.id,x]));
+ const noGroup='Tanpa group attendance',reviewGroup='Perlu review group attendance',noCRMatch='CR tanpa pasangan attendance';
  function bucket(k){if(!by.has(k))by.set(k,{name:k,members:[],cr:[]});return by.get(k)}
- const a=effectiveAttendance(D.attendance.filter(x=>x.date===date&&perfNorm187(x.vendor)===v));
- for(const x of a){const key=rosterPersonKey(x);if(!people.has(key)||rosterManual(x))people.set(key,x)}
- for(const x of people.values()){
-   const role=rosterNorm(x.trade),worker=D.users?.find(u=>u.id===x.userId&&perfNorm187(u.vendor)===v),own=role==='W'?perfNorm187(worker?.repairGroup||rosterCode(v,x.name)):'';
-   const assigned=perfNorm187(attendanceGroupCode(x)||((perfNorm187(x.group).startsWith(v+'-'))?x.group:'')||(role==='W'?own:''));
-   const subgroup=assigned.startsWith(v+'-')?assigned:'Tanpa group attendance';
-   const entry={name:x.name,role,status:x.status||(attendancePresent(x)?'H':''),present:attendancePresent(x),own,group:subgroup,remark:x.remark||'',cr:[],boxTarget:role==='W'?boxTarget:0,mhTarget:role==='W'?mhTarget:0};
-   bucket(subgroup).members.push(entry);
-   if(own){if(!owners.has(own))owners.set(own,[]);owners.get(own).push(entry)}
+ // Attendance stores the historical name/group; the stable worker ID may point to a corrected master name.
+ // Never apply today's default group to past attendance assignments.
+ const a=D.attendance.filter(x=>x.date===date&&perfNorm187(x.vendor)===v);
+ for(const [i,x] of a.entries()){
+   const m=master.get(x.userId),u=account.get(x.userId),name=perfName188(v,m?.name||u?.name||x.name),oldName=perfName188(v,x.name),role=rosterNorm(x.trade),own=role==='W'?v+'-'+name:'';
+   if(!name)continue;
+   let saved=attendanceGroupCode(x)||((perfNorm187(x.group).startsWith(v+'-'))?x.group:'');
+   // Legacy account mappings may use opaque IDs; resolve only within the same vendor.
+   if(!saved&&!rosterManual(x)){const leader=account.get(x.group);if(leader)saved=leader.repairGroup||rosterCode(v,leader.name)}
+   const direct=perfGroup188(v,saved)||(role==='W'?own:'');
+   const codes=new Set(own?[own,...(oldName?[v+'-'+oldName]:[])]:[]);
+   if(own&&u?.repairGroup){const c=perfGroup188(v,u.repairGroup);if(c.startsWith(v+'-'))codes.add(c)}
+   const entry={name,role,status:x.status||(attendancePresent(x)?'H':''),present:attendancePresent(x),own,direct,assignedOriginal:saved,group:'',remark:x.remark||'',notes:[],cr:[],boxTarget:role==='W'?boxTarget:0,mhTarget:role==='W'?mhTarget:0,order:m?.order??(master.size+i),codes,record:x,inputOrder:i};
+   // Prefer the daily manual record over legacy QR records for the same canonical person.
+   // Keep distinct manual worker IDs separate unless the explicit alias identifies the same person.
+   const key=v+'|'+name+'|'+role,old=people.get(key);
+   if(!old){people.set(key,entry);continue}
+   const oldManual=rosterManual(old.record),newManual=rosterManual(x);
+   if(oldManual&&newManual&&old.record.userId!==x.userId&&name===rosterNorm(old.record.name)&&name===rosterNorm(x.name)){
+     people.set(key+'|'+x.userId,entry);continue
+   }
+   const chooseNew=newManual&&!oldManual||newManual===oldManual&&((!!entry.status&&!old.status)||(!!entry.status===!!old.status&&i>(old.inputOrder??-1)));
+   const keep=chooseNew?entry:old,other=chooseNew?old:entry;
+   for(const c of other.codes)keep.codes.add(c);
+   if(oldManual===newManual&&old.status&&entry.status&&(old.status!==entry.status||old.direct!==entry.direct))keep.notes.push('Ada attendance ganda dengan status/group berbeda; cek riwayat.');
+   keep.inputOrder=i;people.set(key,keep)
  }
- for(const r of rows){
-   const k=perfNorm187(r.group),match=owners.get(k)||[];
-   if(match.length===1){match[0].cr.push(r);bucket(match[0].group).cr.push(r)}
-   else {
-     const target=by.has(k)?k:'CR tanpa pasangan attendance';
-     let b=bucket(target),entry=b.members.find(x=>x.unmatched&&x.own===k);
-     if(!entry){entry={name:'CR belum terpetakan',role:'—',status:'—',own:k||'Unassigned',group:target,remark:match.length>1?'Kode welder tidak unik':'Tidak ada welder dengan kode CR ini pada attendance tanggal tersebut',cr:[],boxTarget:0,mhTarget:0,unmatched:true};b.members.push(entry)}
-     entry.cr.push(r);b.cr.push(r)
+ for(const entry of people.values())if(entry.own)for(const code of entry.codes){if(!owners.has(code))owners.set(code,[]);if(!owners.get(code).includes(entry))owners.get(code).push(entry)}
+ const find=g=>owners.get(g)||[];
+ // Resolve Welder -> assigned Welder -> subgroup root. Helpers use their daily direct Welder.
+ function resolve(entry){
+   let code=entry.direct;
+   if(!code||!code.startsWith(v+'-'))return {root:noGroup,parent:null,issue:'Group belum dipilih'};
+   const first=find(code),parent=first.length===1?first[0]:null,visited=new Set();
+   if(entry.role==='W')visited.add(entry);
+   while(true){
+     const match=find(code);
+     if(match.length>1)return {root:reviewGroup,parent:null,issue:'Kode group ambigu: '+code};
+     if(!match.length)return {root:code,parent,issue:'Welder rujukan tanpa attendance tanggal ini: '+code};
+     const w=match[0],next=w.direct;
+     if(!next||w.codes.has(next))return {root:w.own,parent,issue:''};
+     if(visited.has(w))return {root:reviewGroup,parent:null,issue:'Rantai group berulang / siklus; periksa Daily Attendance'};
+     visited.add(w);code=next;
+     if(!code.startsWith(v+'-'))return {root:reviewGroup,parent:null,issue:'Kode group tidak sesuai vendor'}
    }
  }
- const groups=[...by.values()].sort((a,b)=>a.name.localeCompare(b.name));
- for(const z of groups)z.members.sort((a,b)=>Number(!!a.unmatched)-Number(!!b.unmatched)||(a.role==='W'?0:1)-(b.role==='W'?0:1)||Number(b.own===z.name)-Number(a.own===z.name)||String(a.name).localeCompare(String(b.name)));
+ for(const x of people.values()){const a=resolve(x);x.group=a.root;x.parent=a.parent;if(a.issue)x.notes.push(a.issue);bucket(x.group).members.push(x)}
+ for(const r of rows){
+   const k=perfGroup188(v,r.group),match=find(k);
+   if(match.length===1){const x=match[0];x.cr.push(r);bucket(x.group).cr.push(r);mappedCR.set(r,{subgroup:x.group,welder:x.name})}
+   else{
+     const b=bucket(noCRMatch);let x=b.members.find(y=>y.unmatched&&y.own===k);
+     if(!x){x={name:'CR belum terpetakan',role:'—',status:'—',own:k||'Unassigned',direct:'',group:noCRMatch,remark:match.length>1?'Kode welder tidak unik':'Tidak ada welder dengan kode CR ini pada attendance tanggal tersebut',notes:[],cr:[],boxTarget:0,mhTarget:0,unmatched:true,order:Infinity};b.members.push(x)}
+     x.cr.push(r);b.cr.push(r);mappedCR.set(r,{subgroup:noCRMatch,welder:''})
+   }
+ }
+ const special=n=>n===noCRMatch?3:n===reviewGroup?2:n===noGroup?1:0;
+ const groups=[...by.values()].sort((a,b)=>special(a.name)-special(b.name)||a.name.localeCompare(b.name));
+ // Pair each welder with helpers explicitly assigned to that individual, preserving roster order.
+ // If a helper points directly to the subgroup leader, it remains under that leader.
+ for(const z of groups){
+   const ordered=(a,b)=>a.order-b.order||a.name.localeCompare(b.name),w=z.members.filter(x=>x.role==='W').sort((a,b)=>Number(b.own===z.name)-Number(a.own===z.name)||ordered(a,b)),h=z.members.filter(x=>x.role==='H').sort(ordered),other=z.members.filter(x=>!['W','H'].includes(x.role));
+   const used=new Set(),members=[];
+   for(const x of w){members.push(x);for(const helper of h)if(helper.parent===x){members.push(helper);used.add(helper)}}
+   z.members=[...members,...h.filter(x=>!used.has(x)),...other]
+ }
  const all=groups.flatMap(z=>z.members),welder=all.filter(x=>x.role==='W'),present=welder.filter(x=>x.present);
- return {groups,rows,welder,present,unmatched:all.filter(x=>x.unmatched).reduce((n,x)=>n+x.cr.length,0)};
+ return {groups,rows,welder,present,mappedCR,unmatched:all.filter(x=>x.unmatched).reduce((n,x)=>n+x.cr.length,0)};
 }
-const perfHeaders187=['Nama / Subgroup','Posisi','Attendance','Group CR asli','Target Box','Target MH','CR Box','M/H','Add M/H','Total MH','Remarks'];
-function perfMember187(x){return [x.name,x.role,x.status||'—',x.own||'—',x.role==='W'?x.boxTarget:null,x.role==='W'?x.mhTarget:null,x.role==='H'?null:x.cr.length,...(x.role==='H'?[null,null,null]:mhSplit187(x.cr)),x.remark]}
-function perfTotal187(n,all,rows){return [n,'','','',sum(all,'boxTarget'),sum(all,'mhTarget'),rows.length,...mhSplit187(rows),'']}
+const perfHeaders187=['Nama / Subgroup','Posisi','Attendance','Group Attendance','Group CR asli','Target Box','Target MH','CR Box','M/H','Add M/H','Total MH','Remarks'];
+function perfMember187(x){return [x.name,x.role,x.status||'—',x.direct||'—',[...new Set(x.cr.map(r=>r.group||'Unassigned'))].join(', ')||'—',x.role==='W'?x.boxTarget:null,x.role==='W'?x.mhTarget:null,x.role==='H'?null:x.cr.length,...(x.role==='H'?[null,null,null]:mhSplit187(x.cr)),[x.remark,...x.notes].filter(Boolean).join(' · ')]}
+function perfTotal187(n,all,rows){return [n,'','','','',sum(all,'boxTarget'),sum(all,'mhTarget'),rows.length,...mhSplit187(rows),'']}
+function perfSync188(){return dashboardPollError?'Refresh gagal: '+dashboardPollError:'Data loaded: '+(dashboardLoadedAt?dashboardLoadedAt.toLocaleTimeString('en-GB',{timeZone:'Asia/Jakarta'}):'—')+' WIB · Auto-refresh 60s'}
 function performanceView187(){
  if(!allowed('performance'))return;
  const vendorFixed=isVendor185();
@@ -409,20 +461,20 @@ function performanceView187(){
  let v=vendorFixed?'ISA':performanceVendor187;
  const data=performanceData187(performanceDate187,v,performanceBox187,performanceMH187),{groups,rows,welder,present,unmatched}=data;
  let tally=perfTotal187('TOTAL',welder,rows),html='';
- $('content').innerHTML=panel('Performance repair per subgroup',`<div class="toolbar"><label>Tanggal</label><input type="date" value="${esc(performanceDate187)}" onchange="performanceDate187=this.value;performanceView187()"><label>Vendor</label><select ${vendorFixed?'disabled':''} onchange="performanceVendor187=this.value;performanceView187()">${(vendorFixed?['ISA']:vendors).map(n=>`<option value="${esc(n)}" ${n===v?'selected':''}>${esc(n)}</option>`).join('')}</select><label>Target Box / Welder</label><input type="number" min="0" step="1" value="${performanceBox187}" onchange="performanceBox187=Math.max(0,Math.floor(Number(this.value)||0));performanceView187()"><label>Target MH / Welder</label><input type="number" min="0" step="0.1" value="${performanceMH187}" onchange="performanceMH187=Math.max(0,Number(this.value)||0);performanceView187()"><button onclick="exportPerformance187()">Download Excel</button></div><p class="muted">Subgroup mengikuti pilihan Group di Daily Attendance pada tanggal ini. CR tetap mengikuti kode group asli dari sumber. Target rencana untuk welder; target efektif dihitung dari welder hadir. Helper tidak dihitung ulang. Target dapat diubah untuk simulasi tampilan/Excel. Hijau = target tercapai, merah = belum tercapai.</p>`+
- `<div class="cards">${kpi('Welder hadir',fmt(present.length),fmt(welder.length)+' welder tercatat')}${kpi('Target aktif (box)',fmt(present.length*performanceBox187),'Rencana semua welder: '+fmt(tally[4]))}${kpi('Target aktif (MH)',fmt(present.length*performanceMH187),'Rencana semua welder: '+fmt(tally[5]))}${kpi('Total CR',fmt(rows.length),'Box · '+(present.length*performanceBox187?fmt(rows.length/(present.length*performanceBox187)*100)+'% target aktif':'—'))}${kpi('Total MH',fmt(sum(rows,'hour')),present.length*performanceMH187?fmt(sum(rows,'hour')/(present.length*performanceMH187)*100)+'% target aktif':'—')}${kpi('CR belum terpetakan',fmt(unmatched),'Tetap masuk total')}</div>`+mhNote187(rows)+
+ $('content').innerHTML=panel('Performance repair per subgroup',`<div class="toolbar"><label>Tanggal</label><input type="date" value="${esc(performanceDate187)}" onchange="performanceDate187=this.value;performanceView187()"><label>Vendor</label><select ${vendorFixed?'disabled':''} onchange="performanceVendor187=this.value;performanceView187()">${(vendorFixed?['ISA']:vendors).map(n=>`<option value="${esc(n)}" ${n===v?'selected':''}>${esc(n)}</option>`).join('')}</select><label>Target Box / Welder</label><input type="number" min="0" step="1" value="${performanceBox187}" onchange="performanceBox187=Math.max(0,Math.floor(Number(this.value)||0));performanceView187()"><label>Target MH / Welder</label><input type="number" min="0" step="0.1" value="${performanceMH187}" onchange="performanceMH187=Math.max(0,Number(this.value)||0);performanceView187()"><button onclick="exportPerformance187()">Download Excel</button><button class="secondary" onclick="refresh()">Refresh data</button><span class="muted" id="performanceSync188">${esc(perfSync188())}</span></div><p class="muted">Subgroup mengikuti rantai pilihan Group di Daily Attendance pada tanggal ini. Helper ditampilkan tepat di bawah welder yang dipilihnya. Alias nama ISA disamakan saat pencocokan; kolom Group CR asli tetap mempertahankan sumber. Target rencana untuk welder; target efektif dihitung dari welder hadir. Helper tidak dihitung ulang. Target dapat diubah untuk simulasi tampilan/Excel. Hijau = target tercapai, merah = belum tercapai.</p>`+
+ `<div class="cards">${kpi('Welder hadir',fmt(present.length),fmt(welder.length)+' welder tercatat')}${kpi('Target aktif (box)',fmt(present.length*performanceBox187),'Rencana semua welder: '+fmt(tally[5]))}${kpi('Target aktif (MH)',fmt(present.length*performanceMH187),'Rencana semua welder: '+fmt(tally[6]))}${kpi('Total CR',fmt(rows.length),'Box · '+(present.length*performanceBox187?fmt(rows.length/(present.length*performanceBox187)*100)+'% target aktif':'—'))}${kpi('Total MH',fmt(sum(rows,'hour')),present.length*performanceMH187?fmt(sum(rows,'hour')/(present.length*performanceMH187)*100)+'% target aktif':'—')}${kpi('CR belum terpetakan',fmt(unmatched),'Tetap masuk total')}</div>`+mhNote187(rows)+
  '<div class="daily-board"><table><thead><tr>'+perfHeaders187.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+
- groups.map(z=>`<tr style="background:#dbe6f7;font-weight:700"><td colspan="11">${esc(z.name)} · ${z.members.filter(x=>x.role==='W'&&x.present).length} welder hadir</td></tr>`+z.members.map(x=>'<tr'+(x.role==='W'?' style="background:#edf5e6"':'')+'>'+perfMember187(x).map((a,i)=>`<td ${i>=4&&i<=9?'class="num"':''} ${x.role==='W'&&(i===6||i===9)?'style="background:'+(Number(a)>=(i===6?x.boxTarget:x.mhTarget)?'#dcefd8':'#fbe1de')+';font-weight:700"':''}>${esc(a===null?'—':typeof a==='number'?fmt(a):a)}</td>`).join('')+'</tr>').join('')+'<tr style="background:#e9eef9;font-weight:700">'+perfTotal187('Subtotal '+z.name,z.members,z.cr).map(a=>'<td>'+esc(mhText187(a))+'</td>').join('')+'</tr>').join('')+
+ groups.map(z=>`<tr style="background:#dbe6f7;font-weight:700"><td colspan="12">${esc(perfGroupLabel188(z.name))} · ${z.members.filter(x=>x.role==='W'&&x.present).length} welder hadir</td></tr>`+z.members.map(x=>'<tr'+(x.role==='W'?' style="background:#edf5e6"':'')+'>'+perfMember187(x).map((a,i)=>`<td ${i>=5&&i<=10?'class="num"':''} ${x.role==='W'&&(i===7||i===10)?'style="background:'+(Number(a)>=(i===7?x.boxTarget:x.mhTarget)?'#dcefd8':'#fbe1de')+';font-weight:700"':''}>${esc(a===null?'—':typeof a==='number'?fmt(a):a)}</td>`).join('')+'</tr>').join('')+'<tr style="background:#e9eef9;font-weight:700">'+perfTotal187('Subtotal '+z.name,z.members,z.cr).map(a=>'<td>'+esc(mhText187(a))+'</td>').join('')+'</tr>').join('')+
  '<tr class="total">'+tally.map(a=>'<th>'+esc(mhText187(a))+'</th>').join('')+'</tr></tbody></table></div>'+
- '<p class="muted">Jika sumber CR hanya mengirim satu kode grup gabungan, pembagian per welder tidak dapat ditebak. CR tanpa kode attendance yang cocok tampil terpisah; tidak dihilangkan. Helper mengikuti subgroup attendance, bukan pasangan individu yang tidak tercatat.</p>');
+ '<p class="muted">Jika sumber CR hanya mengirim satu kode grup gabungan, pembagian per welder tidak dapat ditebak. CR tanpa kode attendance yang cocok tampil terpisah; tidak dihilangkan. Helper mengikuti welder yang dipilih pada tanggal tersebut; jika helper hanya memilih ketua subgroup, sistem tidak menebak pasangan lain. Rantai group yang ambigu atau berulang ditandai untuk diperiksa.</p>');
 }
 function exportPerformance187(){
  if(!allowed('performance'))return;
  try{if(!window.XLSX)throw Error('Excel library unavailable');const v=isVendor185()?'ISA':performanceVendor187,d=performanceData187(performanceDate187,v,performanceBox187,performanceMH187),book=XLSX.utils.book_new(),add=(n,a)=>XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(a),n);
  let out=[['Performance',performanceDate187,v],['Target efektif Box',d.present.length*performanceBox187,'Target efektif MH',d.present.length*performanceMH187],['Target per welder: Box',performanceBox187,'MH',performanceMH187],['Catatan','Target rencana: welder tercatat; target efektif: welder hadir. * = jumlah rincian diketahui; kosong = tidak tersedia.'],[],perfHeaders187];
- for(const z of d.groups){out.push([z.name],...z.members.map(perfMember187),perfTotal187('Subtotal '+z.name,z.members,z.cr),[])}
+ for(const z of d.groups){out.push([perfGroupLabel188(z.name)],...z.members.map(perfMember187),perfTotal187('Subtotal '+z.name,z.members,z.cr),[])}
  out.push(perfTotal187('TOTAL',d.welder,d.rows));add('Performance',out);
- add('CR Detail',[['Tanggal','Container','Group CR asli','Size type','Grade','Owner','M/H','Add M/H','Total MH'],...d.rows.map(r=>[r.date,r.container,r.group,sizeKey(r.size),gradeKey(r),r.owner,mhValue187(r.mhBase),mhValue187(r.mhAdd),r.hour])]);XLSX.writeFile(book,'SBS_Performance_'+v+'_'+performanceDate187+'.xlsx')}catch(e){toast(e.message,'error')}
+ add('CR Detail',[['Tanggal','Container','Group CR asli','Subgroup Attendance','Welder terpetakan','Size type','Grade','Owner','M/H','Add M/H','Total MH'],...d.rows.map(r=>[r.date,r.container,r.group,d.mappedCR.get(r)?.subgroup||'',d.mappedCR.get(r)?.welder||'',sizeKey(r.size),gradeKey(r),r.owner,mhValue187(r.mhBase),mhValue187(r.mhAdd),r.hour])]);XLSX.writeFile(book,'SBS_Performance_'+v+'_'+performanceDate187+'.xlsx')}catch(e){toast(e.message,'error')}
 }
 
 function exportCurrentV18(){if(page==='performance')return exportPerformance187();if(page==='attendance')return export185();if(page==='areas')return exportAreaMonitoring();try{if(!window.XLSX)throw Error('Excel library unavailable');const wb=XLSX.utils.book_new();let n=0;const add=(name,rows)=>{if(rows.length)XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),name.slice(0,31));};for(const t of document.querySelectorAll('#content table')){const clone=t.cloneNode(true);const originals=[...t.querySelectorAll('select')];for(const [i,s] of [...clone.querySelectorAll('select')].entries()){const original=originals[i];s.replaceWith(document.createTextNode(original?.value||s.value));}const ws=XLSX.utils.table_to_sheet(clone,{raw:true});XLSX.utils.book_append_sheet(wb,ws,'Table '+(++n));}const cards=[...document.querySelectorAll('#content .kpi')].map(x=>[x.querySelector('small')?.textContent||'',x.querySelector('strong')?.textContent||'',x.textContent]);add('Summary',[['Metric','Value','Details'],...cards]);if(page==='dashboard'){const days=[];for(let d=start;d<=end&&days.length<370;d=day(d,1)){const r=D.repair.filter(x=>x.date===d&&customerMatch(x)),h=D.ham.filter(x=>x.date===d&&customerMatch(x)&&!hamBlocked(x));days.push([d,h.length,r.length,...mhSplit187(r)]);}add('Daily performance',[['Date','Hamparan','Repair','M/H','Add M/H','Total MH'],...days]);}if(page==='attendance')add('Attendance records',[['Date','Name','Vendor','Role','Group','Status','IN','OUT','Remarks'],...range(D.attendance).map(x=>[x.date,x.name,x.vendor,x.trade,attendanceGroupCode(x),x.status||(x.inTime?'H':''),x.inTime,x.outTime,x.remark])]);if(page==='upload'&&$('file')?.files.length&&raw.length)add('Eligible upload',[headers,...validRows().map(x=>headers.map(k=>x[k]))]);XLSX.writeFile(wb,'SBS_'+page+'_'+today()+'.xlsx');}catch(e){toast(e.message,'error')}}
