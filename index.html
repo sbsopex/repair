@@ -985,6 +985,7 @@ function stdsRender196(){
  b.textContent='Hamparan Update +'+fmt(s.count);b.disabled=!s.count||stdsLoading196||stdsApplying196||!!stdsPreview196;
  const st=s.status||{},age=Date.now()-Date.parse(st.lastSuccess||''),state=!s.configured?'Bridge belum dikonfigurasi':!st.lastSuccess?'Belum ada sync berhasil':st.state==='error'?'Sync bermasalah: '+(st.error||'Unknown error'):age>180000?'Sync terlambat':'Sync OK';
  status.textContent='STDS · '+date+' · semua owner · '+state+' · Last successful STDS capture: '+stdsStamp196(st.lastSuccess)+' · '+fmt(s.duplicates)+' sudah tercatat/duplikat'+(st.lastSuccess?' · pending hasil tangkapan terakhir, tidak otomatis masuk board':'');
+ const ns=s.nativeShadow;if(ns)status.textContent+=' | Native shadow: '+ns.totalBox+' box / '+ns.totalMH+' MH · '+ns.matchedToday+' match / '+ns.missingToday+' kandidat belum tercatat ('+ns.date+') · '+stdsStamp196(ns.capturedAt)+' · '+(Date.now()-Date.parse(ns.capturedAt)>300000?'TERLAMBAT':'capture OK')+' · server refresh belum terverifikasi';
  status.style.color=(!s.configured||!st.lastSuccess||st.state==='error'||age>180000)?'#9a5a13':'';
  if(stdsPreview196&&stdsPreview196.date===date&&stdsPreview196.session===token)stdsDrawPreview196();
 }
